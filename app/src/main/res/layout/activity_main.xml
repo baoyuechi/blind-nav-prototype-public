@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    android:fitsSystemWindows="true">
+
+    <!-- 预览与叠加层一起锁 4:3：否则 FILL_CENTER 会把 4:3 的横向画面裁成竖条，
+         竖屏下左右各切掉三分之一，看到的既不是全画幅也不是 4:3。
+         容器宽高比 == 内容宽高比 → 不裁不补，叠加层映射天然 1:1。 -->
+    <com.example.yolo26n.AspectRatioFrameLayout
+        android:id="@+id/viewport"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center">
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/previewView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.example.yolo26n.OverlayView
+            android:id="@+id/overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </com.example.yolo26n.AspectRatioFrameLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/lensButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="镜头：广角"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/modelButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="26n-384"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/confButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="conf 0.35"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <!-- 存一张「原始帧 + 框」的干净图，不含统计面板和按钮 -->
+        <Button
+            android:id="@+id/saveButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="存图"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <!-- 航向引导：只在启动参数 guide=true 时出现，避免演示期误触 -->
+        <Button
+            android:id="@+id/guideButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="guide: 关"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <!-- 走廊分割：默认关。打开后叠加 road（紫）/ 通道（琥珀）色块 -->
+        <Button
+            android:id="@+id/segButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="分割：关"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <!-- 分层录制：默认关。开一次录一份，供后期分层合成 -->
+        <Button
+            android:id="@+id/recButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="录制：关"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <!-- 自动熄屏：默认关。开启后静置若干秒进入黑屏低功耗（挂脖使用） -->
+        <Button
+            android:id="@+id/screenButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="4dp"
+            android:background="#99000000"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:text="熄屏：关"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- 演示计数：屏幕投到大屏时这一行要能被后排看清，所以字号独立放大 -->
+    <TextView
+        android:id="@+id/counterText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="12dp"
+        android:background="#99000000"
+        android:fontFamily="monospace"
+        android:padding="8dp"
+        android:text="判决 0 · 播报 0"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/statsText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="12dp"
+        android:background="#99000000"
+        android:fontFamily="monospace"
+        android:padding="8dp"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp" />
+
+    <!--
+      低功耗黑屏层（挂脖使用）。放在最上层，整块纯黑：
+      OLED 上 #FF000000 的像素完全不发光，所以大面积黑 = 真正省电，
+      比"调低亮度"有效得多（调亮度对黑像素没影响，只影响亮点）。
+      只留一个状态徽标，其余全黑——参考运动相机的小屏做法。
+      点击任意位置退出。
+    -->
+    <FrameLayout
+        android:id="@+id/lowPowerLayer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/statusBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="96dp"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.1"
+            android:padding="8dp"
+            android:text="—"
+            android:textColor="#FF6E6E6E"
+            android:textSize="13sp" />
+    </FrameLayout>
+
+</FrameLayout>

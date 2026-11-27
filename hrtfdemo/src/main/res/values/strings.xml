@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HRTF Engine Demo</string>
+    <string name="title">HRTF Engine · 第一阶段闭环实验台</string>
+    <string name="note">本 App 仅是测试壳（harness），不是产品。最终交付物是 hrtf-engine/ 下的纯 C++ SDK。</string>
+    <string name="hint_volume">⚠️ 媒体音量偏低，请按音量键调高；部分 ROM 会静音后台播放，请保持本界面在前台。</string>
+    <string name="start">播放</string>
+    <string name="stop">停止</string>
+    <string name="bypass">Bypass（干声 A/B）</string>
+    <string name="azimuth">方位角（0=正前，向左为正）</string>
+    <string name="elevation">仰角（向上为正）</string>
+    <string name="distance">距离（米）</string>
+    <string name="source_type">音源</string>
+    <string name="hrtf_source">HRTF 数据</string>
+    <string name="status">状态</string>
+    <string name="calibration">耳平面校准（先做这一步）</string>
+    <string name="cal_bias">仰角偏置（偏高就往左，偏低往右）</string>
+    <string name="cal_lock">锁定水平面（忽略仰角输入）</string>
+    <string name="cal_hint">戴上耳机 → 方位选正前 → 播粉红噪声 → 拖上面的偏置，直到听起来和耳朵同高。偏差会随人不同（有人偏高、有人偏低），所以每台设备都要各调一次；调好后会记住。</string>
+
+    <string-array name="source_types">
+        <item>正弦 440 Hz</item>
+        <item>粉红噪声</item>
+        <item>脉冲（易辨方向）</item>
+    </string-array>
+    <string-array name="hrtf_sources">
+        <item>原始 HRIR 卷积（推荐，ITD 保留）</item>
+        <item>Steam Audio SOFA（ITD 被剥离）</item>
+        <item>Steam Audio 内置 HRTF</item>
+    </string-array>
+</resources>

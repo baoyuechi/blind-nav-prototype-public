@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 纯音频播放不需要任何权限，也没有任何组件 -->
+<manifest />

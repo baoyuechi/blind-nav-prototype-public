@@ -1,0 +1,41 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Python 导出/评估环境
+.venv-sem/
+*.pt
+
+# 模型下载缓存（根目录，assets 里的模型仍需入库）
+/pidnet_s.tflite
+/*.pth
+
+# 证伪用的语义模型副本（40 MB，评估脚本可重新导出，不算证据链）
+verification/**/*.tflite
+
+# 第三方模型权重（约 49 MB）：来源与再分发许可未逐项核实，开源仓库不随附。
+# 本地开发需自行下载放到 app/src/main/assets/，见 README「模型与数据」。
+app/src/main/assets/*.tflite
+
+# 实拍/验证图像（96 张）：可能含第三方场所与可识别人物，开源仓库不随附。
+# 分析结论保留在 verification/*.md；图像仅本地留存。
+verification/**/*.jpg
+verification/**/*.jpeg
+verification/**/*.png
+
+# IDE / 工具临时文件
+.kotlin/
+
+# 训练数据与产物（本地按需生成，不入库；见 PLAN_261108_railing-test.md）
+/datasets/
+/runs/
+*.wandb
+
+# 内部工作日志（非项目代码）
+.workbuddy/

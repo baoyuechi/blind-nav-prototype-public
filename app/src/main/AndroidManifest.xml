@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 震动是比语音更可靠的报警通道：耳机没戴、环境太吵、TTS 还没就绪时，只有它一定生效 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="true" />
+    <!--
+      深度探针（.probe.ProbeActivity）用 ARCore。required=false：本机没有 camera.ar 特性声明，
+      写成 required=true 会让应用在自家测试机上装不上——那正是最需要它的时候。
+    -->
+    <uses-feature
+        android:name="android.hardware.camera.ar"
+        android:required="false" />
+
+    <!--
+      Android 11+ 的包可见性：不声明这一段，queryIntentServices(TTS_SERVICE) 永远返回空，
+      于是"默认引擎没设置时枚举引擎"这条回退路径会静默失效（真机实测踩过）。
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Yolo26N">
+
+        <!--
+          QNN 的 HTP stub（libQnnHtpV73Stub.so）DT_NEEDED 里有 libcdsprpc.so，
+          那是**厂商 native 库**（在 /vendor/lib64），Android 12 起 app 默认拿不到，
+          报错是 "library libcdsprpc.so not found ... needed by libQnnHtpV73Stub.so"。
+          必须在这里显式声明才能进 app 的 linker namespace。
+          required=false：非高通机型照样能装，只是 QNN 后端失败并回落 CPU。
+        -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
+
+        <!--
+          旋转：**不重建 Activity**。
+          第一版试过 configChanges 但没管 targetRotation，结果横屏整帧被转 180°
+          （Activity 不重建时 CameraX 的 targetRotation 停在旧值，rotationDegrees 跟着错）。
+          这次的修法是把两件事一起做：
+            1) 声明 configChanges，旋转不重建 → 分割/熄屏/镜头选择等运行时状态自然保住
+            2) MainActivity.onConfigurationChanged 里显式把 Preview 与 ImageAnalysis 的
+               targetRotation 改成新方向（见 CameraXFrameSource.onDisplayRotationChanged）
+
+          screenOrientation=fullSensor：无视系统"旋转锁定"。
+          这个应用是手持/挂脖的取景器，屏幕方向必须跟着机身走——系统锁竖屏时
+          用户把手机横过来，画面还竖着，等于取景器和真实朝向对不上。
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="fullSensor"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          深度探针：只做采集，不做判决。exported=true 是必需的——am start 以 shell 身份启动，
+          非 exported 会被 SecurityException 拒掉，而这台机器的锁屏策略还挡着 adb 装新包，
+          所以只能以"现有包更新"的方式装、再从这个入口拉起来。
+          11/28 演示走 main 分支（demo-261128-safe），这条只在 feat/arcore-probe 上存在。
+        -->
+        <activity
+            android:name=".probe.ProbeActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.Yolo26N" />
+
+        <meta-data
+            android:name="com.google.ar.core"
+            android:value="optional" />
+    </application>
+
+</manifest>

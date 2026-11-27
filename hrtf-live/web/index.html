@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HRTF Engine · 实时双耳监听台</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#ffffff; --line:#e3e6ea; --text:#1f2329;
+  --muted:#6b7280; --blue:#185fa5; --blue-l:#e6f1fb; --warn:#a32d2d;
+  --warn-bg:#fcebeb; --ok:#0f6e56; --ok-bg:#e1f5ee;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  font-size:13px;line-height:1.6}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 20px 40px}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+h1{font-size:19px;font-weight:500;margin:0}
+.sub{color:var(--muted);font-size:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 18px;
+  padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.pill{font-size:12px;padding:3px 9px;border-radius:6px;background:#f1f3f5;color:var(--muted)}
+.pill.on{background:var(--ok-bg);color:var(--ok)}
+.pill.off{background:#f1f3f5;color:var(--muted)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:18px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:14px;font-weight:500;margin:0 0 12px}
+canvas{display:block;width:340px;height:340px;max-width:100%;touch-action:none;cursor:crosshair}
+.legend{display:flex;gap:16px;color:var(--muted);font-size:12px;margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--blue);margin-right:5px}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.row label{width:78px;flex:none;color:var(--muted)}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--blue)}
+.row .val{width:66px;text-align:right;font-variant-numeric:tabular-nums;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+select,button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--text);
+  border-radius:8px;padding:7px 11px;cursor:pointer}
+select{flex:1;min-width:0}
+button:hover{border-color:#b9c2cc}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:500}
+button.primary:hover{background:#134e88}
+button.active{background:var(--blue-l);border-color:var(--blue);color:var(--blue)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:flex;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line);flex:1}
+.seg button:last-child{border-right:0}
+.note{color:var(--muted);font-size:12px;margin-top:8px}
+.hint{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:16px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat div{background:#f7f8fa;border-radius:8px;padding:9px 11px}
+.stat span{display:block;color:var(--muted);font-size:11px}
+.stat b{font-weight:500;font-size:14px;font-variant-numeric:tabular-nums}
+kbd{background:#f1f3f5;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;
+  padding:1px 5px;font-size:11px;font-family:ui-monospace,Menlo,monospace}
+.err{color:var(--warn);font-size:12px;min-height:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>HRTF Engine · 实时双耳监听台</h1>
+  <span class="sub">macOS / CoreAudio / Steam Audio — 中间验证工具，非最终交付物</span>
+</header>
+
+<div class="bar">
+  <span class="pill" id="pPlay">未播放</span>
+  <span class="pill" id="pBackend">后端检测中</span>
+  <span class="pill" id="pDevice">输出设备：-</span>
+  <span class="pill" id="pRate">48000 Hz / 512 帧</span>
+  <span class="pill" id="pLink">连接中</span>
+</div>
+
+<div class="hint" id="hint">请先戴上耳机，并在「输出设备」中选择耳机；用外放会听不到双耳定位效果。</div>
+
+<div class="grid">
+  <div>
+    <div class="card">
+      <h2>俯视图 · 点击或拖拽设定声源</h2>
+      <canvas id="radar" width="340" height="340"></canvas>
+      <div class="legend">
+        <span><i></i>声源</span>
+        <span>上方 = 正前 0°，左侧 = 正方位角</span>
+        <span>离中心越远 = 距离越远</span>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>播放控制</h2>
+      <div class="btns">
+        <button class="primary" id="btnPlay" style="min-width:130px">开始监听</button>
+        <button id="btnStop">停止</button>
+        <button id="btnBypass">Bypass A/B</button>
+        <button id="btnRotate">自动绕圈</button>
+      </div>
+      <div class="note" id="playNote">默认不发声。点击开始后请保持耳机佩戴，音量先从小开始。</div>
+    </div>
+
+    <div class="card">
+      <h2>声源位置</h2>
+      <div class="row"><label>方位角</label><input type="range" id="az" min="-180" max="180" step="1" value="0"><span class="val" id="azV">0°</span></div>
+      <div class="row"><label>仰角</label><input type="range" id="el" min="-90" max="90" step="1" value="0"><span class="val" id="elV">0°</span></div>
+      <div class="row"><label>距离</label><input type="range" id="dist" min="1" max="200" step="1" value="10"><span class="val" id="distV">1.0 m</span></div>
+      <div class="row"><label>主音量</label><input type="range" id="gain" min="0" max="100" step="1" value="80"><span class="val" id="gainV">80%</span></div>
+      <div class="btns" style="margin-top:12px">
+        <button data-az="0" data-el="0">正前</button>
+        <button data-az="90" data-el="0">正左</button>
+        <button data-az="-90" data-el="0">正右</button>
+        <button data-az="180" data-el="0">正后</button>
+        <button data-az="0" data-el="90">正上</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>信号与渲染</h2>
+      <div class="row"><label>音源</label>
+        <select id="src">
+          <option value="0">脉冲串（最易辨方向）</option>
+          <option value="1">粉红噪声</option>
+          <option value="2">白噪声</option>
+          <option value="3">正弦 440 Hz</option>
+        </select>
+      </div>
+      <div class="row"><label>渲染内核</label>
+        <div class="seg" style="flex:1">
+          <button id="bk0" class="active" data-bk="0">原始 HRIR（推荐）</button>
+          <button id="bk1" data-bk="1">Steam SOFA</button>
+          <button id="bk2" data-bk="2">内置 HRTF</button>
+        </div>
+      </div>
+      <div class="row"><label>输出设备</label><select id="dev"><option value="-1">系统默认输出</option></select></div>
+      <div class="note" id="devNote">默认「原始 HRIR」保留 ITD 与前后/上下线索；切到 Steam 内核可对比 ITD 被剥离后的效果。切换设备或内核会短暂静音重建，属正常现象。</div>
+    </div>
+
+    <div class="card">
+      <h2>耳平面校准 <span style="font-weight:400;font-size:12px;color:#6b7280">（先做这一步）</span></h2>
+      <div class="row"><label>仰角偏置</label><input type="range" id="bias" min="-20" max="20" step="1" value="0"><span class="val" id="biasV">0°</span></div>
+      <div class="row"><label>锁定水平面</label>
+        <div class="seg" style="flex:1">
+          <button id="lockOn" class="active">锁定（推荐）</button>
+          <button id="lockOff">跟随仰角</button>
+        </div>
+      </div>
+      <div class="row"><label>谱高度微调</label><input type="range" id="tilt" min="-6" max="6" step="1" value="0"><span class="val" id="tiltV">0 dB</span></div>
+      <div class="stat" style="margin-top:10px">
+        <div><span>实际渲染仰角</span><b id="sElEff">0°</b></div>
+        <div><span>后端仰角覆盖</span><b id="sElRange">- / -</b></div>
+      </div>
+      <div class="note" id="calNote">
+        <b>怎么调：</b>戴上耳机 → 点「正前」→ 播粉红噪声 → 拖「仰角偏置」，
+        直到声音听起来<b>和耳朵同高</b>（不在头顶、也不在胸口）。<br>
+        偏高就把滑杆往左（负值），偏低往右。左右各调一次确认。<br>
+        <span style="color:#a15c00">偏差会随人不同 —— 有人偏高、有人偏低，所以必须每台设备/每个人各调一次。</span>
+      </div>
+      <div class="err" id="calWarn"></div>
+    </div>
+
+    <div class="card">
+      <h2>实时状态</h2>
+      <div class="stat">
+        <div><span>当前方位 / 仰角 / 距离</span><b id="sPos">0° / 0° / 1.0 m</b></div>
+        <div><span>实时 ILD（左−右）</span><b id="sIld">0.00 dB</b></div>
+        <div><span>回调帧数 / 次数</span><b id="sCb">- / 0</b></div>
+        <div><span>渲染后端</span><b id="sBk">-</b></div>
+        <div><span>输出设备</span><b id="sDev">-</b></div>
+        <div><span>SOFA 文件</span><b id="sSofa">-</b></div>
+      </div>
+      <div class="err" id="sErr"></div>
+      <div class="note">
+        快捷键：<kbd>←</kbd><kbd>→</kbd> 方位 ±5°　<kbd>↑</kbd><kbd>↓</kbd>
+        <span id="keyHint">仰角 ±5°（锁定时改为调仰角偏置 ±1°）</span>　
+        <kbd>L</kbd> 切换锁定　<kbd>空格</kbd> 播放/停止　<kbd>B</kbd> Bypass
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let initialized = false, playing = false, bypass = false, rotating = false;
+let rotateTimer = null, lastSend = 0, sendTimer = null;
+let backend = 0, device = -1;
+let elevLock = true, elMin = -90, elMax = 90;
+const canvas = $('radar'), ctx = canvas.getContext('2d');
+
+function fitCanvas(){
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth || 340, cssH = canvas.clientHeight || 340;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawRadar();
+}
+
+function vals(){
+  return {
+    az: parseFloat($('az').value),
+    el: parseFloat($('el').value),
+    dist: Math.max(0.1, Math.min(20, parseFloat($('dist').value) / 10)),
+    gain: parseFloat($('gain').value) / 100,
+    blend: bypass ? 0 : 1,
+    src: parseInt($('src').value, 10),
+    backend: backend,
+    device: device,
+    bias: parseFloat($('bias').value),
+    lock: elevLock ? 1 : 0,
+    tilt: parseFloat($('tilt').value)
+  };
+}
+
+function effectiveEl(v){
+  return elevLock ? v.bias
+                  : Math.max(-90, Math.min(90, v.el + v.bias));
+}
+
+function updateLabels(){
+  const v = vals();
+  $('azV').textContent = v.az.toFixed(0) + '°';
+  $('elV').textContent = v.el.toFixed(0) + '°';
+  $('distV').textContent = v.dist.toFixed(1) + ' m';
+  $('gainV').textContent = Math.round(v.gain * 100) + '%';
+  $('biasV').textContent = (v.bias > 0 ? '+' : '') + v.bias.toFixed(0) + '°';
+  $('tiltV').textContent = (v.tilt > 0 ? '+' : '') + v.tilt.toFixed(0) + ' dB';
+
+  const eff = effectiveEl(v);
+  $('sElEff').textContent = (eff > 0 ? '+' : '') + eff.toFixed(0) + '°';
+  $('sElRange').textContent = elMin.toFixed(0) + '° … ' + elMax.toFixed(0) + '°';
+  $('sPos').textContent = v.az.toFixed(0) + '° / el ' + eff.toFixed(0) + '° / ' + v.dist.toFixed(1) + ' m';
+
+  // 锁定后 el 滑杆不再参与渲染，必须显式灰掉，否则「拖了没反应」会被当成 bug
+  $('el').disabled = elevLock;
+  $('elV').style.opacity = elevLock ? 0.35 : 1;
+  document.querySelectorAll('[data-el="90"]').forEach(b => {
+    b.disabled = elevLock;
+    b.title = elevLock ? '已锁定水平面：仰角不参与渲染，需先切到「跟随仰角」' : '';
+  });
+
+  // 超出表覆盖范围时，最近邻会静默钳到边界 —— 校准看起来生效、实际没动。
+  const warn = $('calWarn');
+  if (eff < elMin - 0.5 || eff > elMax + 0.5) {
+    warn.textContent = '⚠️ 渲染仰角 ' + eff.toFixed(0) + '° 超出当前 HRIR 表覆盖范围 ['
+      + elMin.toFixed(0) + '°, ' + elMax.toFixed(0)
+      + '°]。引擎会静默钳位到边界，这个偏置值不会按预期生效，请往回收。';
+  } else {
+    warn.textContent = '';
+  }
+  drawRadar();
+}
+
+function sendNow(extra){
+  const v = Object.assign(vals(), extra || {});
+  const q = new URLSearchParams({
+    az: v.az, el: v.el, dist: v.dist, gain: v.gain, blend: v.blend,
+    src: v.src, backend: v.backend, device: v.device,
+    bias: v.bias, lock: v.lock, tilt: v.tilt
+  });
+  fetch('/api/set?' + q.toString()).then(r => r.json()).then(applyStatus).catch(() => {
+    $('pLink').textContent = '连接断开'; $('pLink').className = 'pill warn';
+  });
+  lastSend = performance.now();
+}
+
+function send(extra){
+  const now = performance.now();
+  if (now - lastSend > 35) { sendNow(extra); }
+  else {
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => sendNow(extra), 35);
+  }
+}
+
+function applyStatus(s){
+  $('pLink').textContent = '已连接'; $('pLink').className = 'pill on';
+  playing = !!s.playing;
+  $('pPlay').textContent = playing ? '播放中' : '未播放';
+  $('pPlay').className = 'pill ' + (playing ? 'on' : 'off');
+  $('btnPlay').textContent = playing ? '正在监听' : '开始监听';
+  $('btnPlay').classList.toggle('active', playing);
+
+  const bk = s.backendId;
+  $('pBackend').textContent = bk === 3 ? '原始 HRIR · ITD 保留' :
+                              bk === 1 ? 'Steam SOFA · ITD 被剥离' :
+                              bk === 2 ? '内置 HRTF · ITD 被剥离' : '后端未知';
+  $('pBackend').className = 'pill ' + (bk === 3 ? 'on' : 'warn');
+  $('sBk').textContent = bk === 3 ? '原始 HRIR (3)' :
+                         bk === 1 ? 'Steam SOFA (1)' :
+                         bk === 2 ? '内置 HRTF (2)' : String(bk);
+  $('pRate').textContent = s.sampleRate + ' Hz / ' + s.frameSize + ' 帧';
+  $('pDevice').textContent = '输出：' + s.device;
+  $('sDev').textContent = s.device;
+  $('sSofa').textContent = s.sofa;
+  $('sIld').textContent = (s.ild >= 0 ? '+' : '') + s.ild.toFixed(2) + ' dB';
+  $('sCb').textContent = s.frames + ' / ' + s.callbacks;
+  $('sErr').textContent = s.error || '';
+
+  // 旧进程防护：新字段不存在说明 8787 上跑的还是旧二进制，
+  // 否则页面会静默显示 undefined / NaN，被当成「新功能坏了」。
+  if (s.elevBias === undefined || s.elEff === undefined) {
+    $('calWarn').textContent = '⚠️ 检测到旧进程：/api/status 缺少校准字段。'
+      + '请 Ctrl+C 退出后重新运行 run_live.command（重新编译不会替换已加载的进程）。';
+  } else {
+    elMin = (s.elMin === undefined) ? -90 : s.elMin;
+    elMax = (s.elMax === undefined) ? 90 : s.elMax;
+    if (!initialized) {
+      $('bias').value = s.elevBias;
+      $('tilt').value = s.tiltDb;
+      elevLock = !!s.elevLock;
+      setLockButtons();
+      updateLabels();
+    }
+    $('sElEff').textContent = (s.elEff > 0 ? '+' : '') + s.elEff.toFixed(0) + '°';
+  }
+
+  if (!initialized) {
+    initialized = true;
+    $('az').value = s.az; $('el').value = s.el;
+    $('dist').value = Math.round(s.dist * 10);
+    $('gain').value = Math.round(s.gain * 100);
+    $('src').value = String(s.src);
+    backend = s.backendReq; device = s.deviceIndex;
+    setBackendButtons(); setDeviceButtons();
+    updateLabels();
+  }
+}
+
+function setLockButtons(){
+  $('lockOn').classList.toggle('active', elevLock);
+  $('lockOff').classList.toggle('active', !elevLock);
+  updateLabels();
+}
+
+function setBackendButtons(){
+  for (const id of ['bk0','bk1','bk2']){
+    $(id).classList.toggle('active', parseInt($(id).dataset.bk,10) === backend);
+  }
+}
+function setDeviceButtons(){
+  const sel = $('dev');
+  for (const o of sel.options) if (parseInt(o.value,10) === device) { sel.value = o.value; break; }
+}
+
+function drawRadar(){
+  const w = canvas.clientWidth || 340, h = canvas.clientHeight || 340;
+  const cx = w/2, cy = h/2, R = Math.min(w,h)/2 - 26;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle = '#fbfcfd'; ctx.beginPath(); ctx.arc(cx,cy,R+8,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#e3e6ea'; ctx.lineWidth = 1;
+  for (let i=1;i<=4;i++){
+    ctx.beginPath(); ctx.arc(cx,cy,R*i/4,0,Math.PI*2); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(cx,cy-R); ctx.lineTo(cx,cy+R);
+  ctx.moveTo(cx-R,cy); ctx.lineTo(cx+R,cy); ctx.stroke();
+
+  ctx.fillStyle = '#6b7280'; ctx.font = '11px -apple-system, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('前 0°', cx, cy-R-14);
+  ctx.fillText('后 180°', cx, cy+R+14);
+  ctx.fillText('左 +90°', cx-R-24, cy);
+  ctx.fillText('右 -90°', cx+R+24, cy);
+
+  // 听者
+  ctx.fillStyle = '#1f2329';
+  ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#6b7280'; ctx.font = '10px -apple-system, sans-serif';
+  ctx.fillText('听者', cx, cy+18);
+
+  // 声源：az 0=上, 正值=左；距离用指数映射
+  const v = vals();
+  const t = Math.log(v.dist/0.1)/Math.log(20/0.1);
+  // 原先写成 Math.max(10, Math.min(1, t))，恒等于 10，声源点被画到画布外，
+  // 界面上根本看不见声源 —— 也就无法判断它是否落在水平面上。
+  const r = Math.max(0.06, Math.min(1, t)) * (R-6);
+  const a = v.az * Math.PI / 180;
+  const sx = cx - Math.sin(a) * r;
+  const sy = cy - Math.cos(a) * r;
+  ctx.strokeStyle = 'rgba(24,95,165,.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(sx,sy); ctx.stroke();
+  ctx.fillStyle = 'rgba(24,95,165,.15)';
+  ctx.beginPath(); ctx.arc(sx,sy,14,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#185fa5';
+  ctx.beginPath(); ctx.arc(sx,sy,6,0,Math.PI*2); ctx.fill();
+}
+
+function pointerToPos(e){
+  const rect = canvas.getBoundingClientRect();
+  const cx = rect.width/2, cy = rect.height/2;
+  const dx = (e.clientX - rect.left) - cx;
+  const dy = (e.clientY - rect.top) - cy;
+  const az = Math.atan2(-dx, -dy) * 180 / Math.PI;
+  const R = Math.min(rect.width, rect.height)/2 - 26;
+  const t = Math.max(0, Math.min(1, Math.hypot(dx,dy)/(R-6)));
+  const dist = 0.1 * Math.pow(200, t);
+  $('az').value = Math.round(az);
+  $('dist').value = Math.round(dist*10);
+  updateLabels(); send();
+}
+let dragging = false;
+canvas.addEventListener('pointerdown', e => { dragging = true; canvas.setPointerCapture(e.pointerId); pointerToPos(e); });
+canvas.addEventListener('pointermove', e => { if (dragging) pointerToPos(e); });
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+for (const id of ['az','el','dist','gain','bias','tilt']){
+  $(id).addEventListener('input', () => { updateLabels(); send(); });
+}
+$('lockOn').addEventListener('click', () => { elevLock = true; setLockButtons(); send(); });
+$('lockOff').addEventListener('click', () => { elevLock = false; setLockButtons(); send(); });
+$('src').addEventListener('change', () => send());
+document.querySelectorAll('[data-az]').forEach(b => b.addEventListener('click', () => {
+  $('az').value = b.dataset.az; $('el').value = b.dataset.el;
+  updateLabels(); send();
+}));
+for (const id of ['bk0','bk1','bk2']){
+  $(id).addEventListener('click', () => {
+    backend = parseInt($(id).dataset.bk,10); setBackendButtons(); sendNow();
+  });
+}
+$('dev').addEventListener('change', () => { device = parseInt($('dev').value,10); sendNow(); });
+$('btnPlay').addEventListener('click', () => fetch('/api/start').then(r=>r.json()).then(applyStatus));
+$('btnStop').addEventListener('click', () => fetch('/api/stop').then(r=>r.json()).then(applyStatus));
+$('btnBypass').addEventListener('click', () => {
+  bypass = !bypass;
+  $('btnBypass').classList.toggle('active', bypass);
+  $('btnBypass').textContent = bypass ? 'Bypass 开（干声）' : 'Bypass A/B';
+  send();
+});
+$('btnRotate').addEventListener('click', () => {
+  rotating = !rotating;
+  $('btnRotate').classList.toggle('active', rotating);
+  $('btnRotate').textContent = rotating ? '停止绕圈' : '自动绕圈';
+  if (rotating){
+    rotateTimer = setInterval(() => {
+      let a = parseFloat($('az').value) + 3;
+      if (a > 180) a -= 360;
+      $('az').value = Math.round(a);
+      updateLabels(); send();
+    }, 50);
+  } else { clearInterval(rotateTimer); }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  let handled = true;
+  if (e.key === 'ArrowLeft')  $('az').value = Math.max(-180, parseFloat($('az').value)-5);
+  else if (e.key === 'ArrowRight') $('az').value = Math.min(180, parseFloat($('az').value)+5);
+  // 锁定时上下键调「仰角偏置」而不是仰角 —— 校准过程中手不用离开键盘
+  else if (e.key === 'ArrowUp')   {
+    if (elevLock) $('bias').value = Math.min(20, parseFloat($('bias').value)+1);
+    else $('el').value = Math.min(90, parseFloat($('el').value)+5);
+  }
+  else if (e.key === 'ArrowDown') {
+    if (elevLock) $('bias').value = Math.max(-20, parseFloat($('bias').value)-1);
+    else $('el').value = Math.max(-90, parseFloat($('el').value)-5);
+  }
+  else if (e.key.toLowerCase() === 'l') { elevLock = !elevLock; setLockButtons(); }
+  else if (e.key === ' ') fetch(playing ? '/api/stop' : '/api/start').then(r=>r.json()).then(applyStatus);
+  else if (e.key.toLowerCase() === 'b') $('btnBypass').click();
+  else handled = false;
+  if (handled){ e.preventDefault(); updateLabels(); if (e.key !== ' ') send(); }
+});
+
+fetch('/api/devices').then(r=>r.json()).then(d => {
+  const sel = $('dev'); sel.innerHTML = '';
+  for (const x of d.devices){
+    const o = document.createElement('option');
+    o.value = String(x.index);
+    o.textContent = x.name + ' · ' + x.channels + 'ch' + (x.default ? '（默认）' : '');
+    sel.appendChild(o);
+  }
+  setDeviceButtons();
+}).catch(()=>{});
+function poll(){ fetch('/api/status').then(r=>r.json()).then(applyStatus).catch(()=>{
+  $('pLink').textContent='服务未启动'; $('pLink').className='pill warn';
+  $('playNote').textContent = '未检测到本地服务：请在终端运行 bash hrtf-live/run_live.command，然后刷新本页。';
+}); }
+setInterval(poll, 200);
+poll();
+window.addEventListener('resize', fitCanvas);
+fitCanvas(); updateLabels();
+</script>
+</body>
+</html>
